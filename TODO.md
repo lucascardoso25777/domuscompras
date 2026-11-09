@@ -1,0 +1,12 @@
+# DOMUS Compras — resultados
+
+- [x] **Dashboard operacional em português:** exibe compras em aberto, aguardando aprovação, atrasadas, entregas previstas e valor total comprado; também mostra alertas, próximas entregas e resumo por etapa.
+- [x] **Cadastro de obras:** permite consultar obras da DOMUS e adicionar uma nova obra com nome, endereço, responsável e status.
+- [x] **Cadastro de fornecedores:** permite consultar fornecedores e adicionar fornecedor com contato, cidade, categoria e avaliação básica.
+- [x] **Registro de solicitações e compras:** permite criar e editar uma compra vinculada a obra e fornecedor, com descrição, quantidade, unidade, prioridade, datas, valor e observações.
+- [x] **Fluxo de status:** permite acompanhar e alterar o status entre Solicitada, Em cotação, Aguardando aprovação, Aprovada, Comprada, Em transporte, Recebida e Cancelada.
+- [x] **Busca e filtros:** filtra compras por texto, obra, fornecedor, status, prioridade e período da solicitação.
+- [x] **Relatório consolidado:** exibe referência do período, totais por obra, status e fornecedor, além de indicadores gerais.
+- [x] **Exportação CSV:** exporta os registros de compras e o relatório para arquivo CSV compatível com Excel.
+- [x] **Operação local:** mantém dados no navegador por localStorage para continuar funcionando sem internet contínua e carrega dados demonstrativos na primeira abertura.
+- [x] **Responsividade e validação:** oferece layout utilizável em desktop e telas menores; `pnpm check`, `pnpm test` e `pnpm build` passaram.
