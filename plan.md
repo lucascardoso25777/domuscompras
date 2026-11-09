@@ -7,10 +7,10 @@ A primeira versão resolve o problema central da DOMUS: saber o que foi solicita
 ## Arquitetura
 
 - **Frontend:** React + TypeScript + Vite, usando a estrutura do template Webdev.
-- **Persistência inicial:** localStorage do navegador, permitindo operação sem internet contínua e fácil teste com dados demonstrativos.
-- **Modelo de dados:** compras, obras e fornecedores em um único estado versionado no navegador; compras possuem item, quantidade, unidade, prioridade, datas, valor, obra, fornecedor, status e observações.
+- **Persistência compartilhada:** SQLite local no computador central, acessado por uma API Express na rede interna; `localStorage` permanece somente como contingência temporária quando o servidor não estiver disponível.
+- **Modelo de dados:** compras, obras e fornecedores são armazenados em um estado JSON versionado dentro da tabela SQLite `app_state`; compras possuem item, quantidade, unidade, prioridade, datas, obra, fornecedor, status e observações.
 - **Relatórios:** cálculo no cliente e exportação CSV compatível com Excel.
-- **Backend/template:** o projeto mantém o servidor e banco provisionados pelo template para evolução futura, mas o MVP não depende de chamada de rede para operar.
+- **Servidor local:** o processo Node escuta em `0.0.0.0`, sem depender de nuvem, login individual, banco corporativo ou internet contínua. O arquivo de dados fica fora do Git e possui comando de backup.
 
 ## Estrutura do projeto
 

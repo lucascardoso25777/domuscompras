@@ -103,6 +103,8 @@ const downloadCSV = (filename: string, rows: Array<Array<string | number>>) => {
 export default function Home() {
   const [view, setView] = useState<View>("dashboard");
   const [store, setStore] = useState<Store>(() => loadStore());
+  const [hydrated, setHydrated] = useState(false);
+  const [storageLabel, setStorageLabel] = useState("Conectando ao servidor local...");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
   const [workFilter, setWorkFilter] = useState("Todas");
@@ -114,7 +116,31 @@ export default function Home() {
   const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
   const [editingStatus, setEditingStatus] = useState<Purchase | null>(null);
 
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); }, [store]);
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/local/state")
+      .then(response => { if (!response.ok) throw new Error("Servidor local indisponível"); return response.json() as Promise<{ data: Store | null }>; })
+      .then(payload => {
+        if (!mounted) return;
+        if (payload.data) setStore(payload.data);
+        setStorageLabel("Servidor local · SQLite");
+        setHydrated(true);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setStorageLabel("Modo local do navegador");
+        setHydrated(true);
+      });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    fetch("/api/local/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: store }) })
+      .then(response => { if (!response.ok) throw new Error("Falha ao salvar"); setStorageLabel("Servidor local · SQLite"); })
+      .catch(() => setStorageLabel("Modo local do navegador"));
+  }, [store, hydrated]);
 
   const updateStore = (next: Store) => setStore(next);
   const openNewPurchase = () => { setEditingPurchase(null); setModal("purchase"); };
@@ -154,7 +180,7 @@ export default function Home() {
       <div className="sidebar-footer"><span>v1.0 · MVP</span><ShieldCheck size={14} /></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="topbar-context"><span>DOMUS /</span><strong>{navItems.find(item => item.id === view)?.label}</strong></div><div className="topbar-actions"><span className="sync-pill"><span className="sync-dot" /> Salvo localmente</span><div className="avatar">DM</div></div></header>
+      <header className="topbar"><div className="topbar-context"><span>DOMUS /</span><strong>{navItems.find(item => item.id === view)?.label}</strong></div><div className="topbar-actions"><span className="sync-pill"><span className="sync-dot" /> {storageLabel}</span><div className="avatar">DM</div></div></header>
       {view === "dashboard" && <Dashboard metrics={metrics} purchases={store.purchases} onNew={openNewPurchase} onViewPurchases={() => setView("compras")} onEdit={openEditPurchase} />}
       {view === "compras" && <PurchasesView store={store} filtered={filteredPurchases} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} workFilter={workFilter} setWorkFilter={setWorkFilter} supplierFilter={supplierFilter} setSupplierFilter={setSupplierFilter} priorityFilter={priorityFilter} setPriorityFilter={setPriorityFilter} startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} onNew={openNewPurchase} onEdit={openEditPurchase} onStatus={setEditingStatus} onExport={() => downloadCSV("domus-compras.csv", [["Código", "Obra", "Fornecedor", "Item", "Quantidade", "Unidade", "Prioridade", "Status", "Solicitada em", "Necessária em", "Entrega", "Valor"], ...filteredPurchases.map(p => [p.code, p.obra, p.fornecedor, p.item, p.quantity, p.unit, p.priority, p.status, p.requestDate, p.neededDate, p.deliveryDate, p.value.toFixed(2).replace(".", ",")])])} />}
       {view === "obras" && <EntityView title="Obras" description="Frentes de trabalho que recebem os materiais e equipamentos." icon={<Building2 size={19} />} actionLabel="Nova obra" onAction={() => setModal("work")}><div className="entity-grid">{store.works.map(work => <WorkCard key={work.id} work={work} purchases={store.purchases} />)}</div></EntityView>}
