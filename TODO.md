@@ -3,6 +3,7 @@
 - [x] **Dashboard operacional em português:** exibe compras em aberto, aguardando aprovação, atrasadas, entregas previstas e valor total comprado; também mostra alertas, próximas entregas e resumo por etapa.
 - [x] **Dashboard orientado à decisão:** apresenta a faixa “Visão de hoje” com obras ativas, entregas em 48h e compras abertas; destaca prioridades de aprovação/atraso e oferece atalhos para nova compra, lista de compras e relatórios.
 - [x] **Análise de gastos:** mostra gráfico de barras por obra e gráfico de rosca por status, com valores calculados dos registros atuais, legenda percentual, tooltip e layout responsivo.
+- [x] **Edição e exclusão de registros:** permite editar e excluir solicitações, obras e fornecedores; solicita confirmação antes de excluir, bloqueia a remoção de obra/fornecedor com solicitações vinculadas e atualiza referências das compras quando um nome é alterado.
 - [x] **Cadastro de obras:** permite consultar obras da DOMUS e adicionar uma nova obra com nome, endereço, responsável e status.
 - [x] **Cadastro de fornecedores:** permite consultar fornecedores e adicionar fornecedor com contato, cidade, categoria e avaliação básica.
 - [x] **Registro de solicitações e compras:** permite criar e editar uma compra vinculada a obra e fornecedor, com descrição, quantidade, unidade, prioridade, datas, valor e observações.
