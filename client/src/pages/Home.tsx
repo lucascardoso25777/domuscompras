@@ -25,9 +25,10 @@ import {
 import { Bar, BarChart as RechartsBarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
-type View = "dashboard" | "compras" | "obras" | "fornecedores" | "relatorios";
+type View = "dashboard" | "compras" | "materiais" | "obras" | "fornecedores" | "relatorios";
 type Status = "Solicitada" | "Em cotação" | "Aguardando aprovação" | "Aprovada" | "Comprada" | "Em transporte" | "Recebida" | "Cancelada";
 type Priority = "Alta" | "Média" | "Baixa";
+type MaterialStatus = "Faltando" | "Solicitado" | "Comprado" | "Em transporte" | "Recebido";
 
 type Purchase = {
   id: number;
@@ -49,11 +50,13 @@ type Purchase = {
 
 type Work = { id: number; name: string; address: string; responsible: string; status: "Em andamento" | "Planejamento" | "Concluída" };
 type Supplier = { id: number; name: string; contact: string; city: string; category: string; rating: number; deliveries: number };
-type Store = { purchases: Purchase[]; works: Work[]; suppliers: Supplier[] };
+type Material = { id: number; obra: string; item: string; quantity: number; unit: string; status: MaterialStatus; neededDate: string; note: string };
+type Store = { purchases: Purchase[]; works: Work[]; suppliers: Supplier[]; materials: Material[] };
 
 const STORAGE_KEY = "domus-compras-v1";
 const STATUSES: Status[] = ["Solicitada", "Em cotação", "Aguardando aprovação", "Aprovada", "Comprada", "Em transporte", "Recebida", "Cancelada"];
 const PRIORITIES: Priority[] = ["Alta", "Média", "Baixa"];
+const MATERIAL_STATUSES: MaterialStatus[] = ["Faltando", "Solicitado", "Comprado", "Em transporte", "Recebido"];
 
 const initialData: Store = {
   purchases: [
@@ -78,12 +81,22 @@ const initialData: Store = {
     { id: 4, name: "Madeira & Cia", contact: "(31) 3661-7410", city: "Sete Lagoas", category: "Madeira e esquadrias", rating: 4.2, deliveries: 9 },
     { id: 5, name: "Hidra Minas", contact: "(31) 3221-1198", city: "Belo Horizonte", category: "Hidráulica", rating: 4.5, deliveries: 14 },
   ],
+  materials: [
+    { id: 1, obra: "Residencial Serra Verde", item: "Vergalhão CA-50 10mm", quantity: 120, unit: "barras", status: "Faltando", neededDate: "2026-11-18", note: "Material necessário para a fundação." },
+    { id: 2, obra: "Residencial Serra Verde", item: "Cimento CP II 50kg", quantity: 300, unit: "sacos", status: "Em transporte", neededDate: "2026-11-10", note: "Fundação do módulo 04." },
+    { id: 3, obra: "Residencial Serra Verde", item: "Tela soldada Q-92", quantity: 24, unit: "unidades", status: "Solicitado", neededDate: "2026-11-18", note: "Pedido aberto pelo encarregado." },
+    { id: 4, obra: "Chalés Lagoa Clara", item: "Bloco estrutural 14x19x39", quantity: 1200, unit: "unidades", status: "Solicitado", neededDate: "2026-11-06", note: "Necessário para alvenaria." },
+    { id: 5, obra: "Chalés Lagoa Clara", item: "Kit portas internas", quantity: 18, unit: "kits", status: "Recebido", neededDate: "2026-11-04", note: "Conferido pela equipe da obra." },
+    { id: 6, obra: "Vale do Sol", item: "Areia média lavada", quantity: 12, unit: "m³", status: "Comprado", neededDate: "2026-11-08", note: "Entrega parcial autorizada." },
+    { id: 7, obra: "Vale do Sol", item: "Tubos e conexões hidráulicas", quantity: 1, unit: "lote", status: "Faltando", neededDate: "2026-11-11", note: "Aguardando cotação." },
+  ],
 };
 
 const statusClass = (status: Status) => ({
   "Solicitada": "status-solicitada", "Em cotação": "status-cotacao", "Aguardando aprovação": "status-aprovacao", "Aprovada": "status-aprovada", "Comprada": "status-comprada", "Em transporte": "status-transporte", "Recebida": "status-recebida", "Cancelada": "status-cancelada",
 }[status]);
 const priorityClass = (priority: Priority) => ({ Alta: "priority-alta", Média: "priority-media", Baixa: "priority-baixa" }[priority]);
+const materialStatusClass = (status: MaterialStatus) => ({ Faltando: "material-faltando", Solicitado: "material-solicitado", Comprado: "material-comprado", "Em transporte": "material-transporte", Recebido: "material-recebido" }[status]);
 const dateBR = (value: string) => value ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" }).format(new Date(`${value}T12:00:00`)).replace(" de ", " ") : "—";
 const dateLong = () => { const label = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(new Date()); return label.charAt(0).toUpperCase() + label.slice(1); };
 const dateInput = (value: Date) => value.toISOString().slice(0, 10);
@@ -92,7 +105,9 @@ const isOverdue = (purchase: Purchase) => !["Recebida", "Cancelada"].includes(pu
 const loadStore = (): Store => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) as Store : initialData;
+    if (!saved) return initialData;
+    const parsed = JSON.parse(saved) as Partial<Store>;
+    return { ...initialData, ...parsed, materials: parsed.materials ?? initialData.materials };
   } catch { return initialData; }
 };
 const downloadCSV = (filename: string, rows: Array<Array<string | number>>) => {
@@ -114,10 +129,11 @@ export default function Home() {
   const [priorityFilter, setPriorityFilter] = useState("Todas");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [modal, setModal] = useState<"purchase" | "work" | "supplier" | null>(null);
+  const [modal, setModal] = useState<"purchase" | "work" | "supplier" | "material" | null>(null);
   const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
   const [editingWork, setEditingWork] = useState<Work | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [editingStatus, setEditingStatus] = useState<Purchase | null>(null);
 
   useEffect(() => {
@@ -126,7 +142,7 @@ export default function Home() {
       .then(response => { if (!response.ok) throw new Error("Servidor local indisponível"); return response.json() as Promise<{ data: Store | null }>; })
       .then(payload => {
         if (!mounted) return;
-        if (payload.data) setStore(payload.data);
+        if (payload.data) setStore({ ...initialData, ...payload.data, materials: payload.data.materials ?? initialData.materials });
         setStorageLabel("Servidor local · SQLite");
         setHydrated(true);
       })
@@ -153,11 +169,15 @@ export default function Home() {
   const openEditWork = (work: Work) => { setEditingWork(work); setModal("work"); };
   const openNewSupplier = () => { setEditingSupplier(null); setModal("supplier"); };
   const openEditSupplier = (supplier: Supplier) => { setEditingSupplier(supplier); setModal("supplier"); };
+  const openNewMaterial = () => { setEditingMaterial(null); setModal("material"); };
+  const openEditMaterial = (material: Material) => { setEditingMaterial(material); setModal("material"); };
   const deletePurchase = (purchase: Purchase) => { if (!window.confirm(`Excluir a solicitação ${purchase.code}? Esta ação não pode ser desfeita.`)) return; updateStore({ ...store, purchases: store.purchases.filter(item => item.id !== purchase.id) }); };
   const deleteWork = (work: Work) => { const linked = store.purchases.filter(purchase => purchase.obra === work.name).length; const message = linked ? `A obra ${work.name} possui ${linked} solicitação(ões) vinculada(s). Ela será removida dos cadastros, mas o nome será mantido no histórico das compras. Deseja continuar?` : `Excluir a obra ${work.name}?`; if (!window.confirm(message)) return; updateStore({ ...store, works: store.works.filter(item => item.id !== work.id) }); };
   const deleteSupplier = (supplier: Supplier) => { const linked = store.purchases.filter(purchase => purchase.fornecedor === supplier.name).length; const message = linked ? `O fornecedor ${supplier.name} possui ${linked} solicitação(ões) vinculada(s). Ele será removido dos cadastros, mas o nome será mantido no histórico das compras. Deseja continuar?` : `Excluir o fornecedor ${supplier.name}?`; if (!window.confirm(message)) return; updateStore({ ...store, suppliers: store.suppliers.filter(item => item.id !== supplier.id) }); };
   const saveWork = (work: Work) => { updateStore({ ...store, works: store.works.some(item => item.id === work.id) ? store.works.map(item => item.id === work.id ? work : item) : [work, ...store.works], purchases: editingWork && editingWork.name !== work.name ? store.purchases.map(purchase => purchase.obra === editingWork.name ? { ...purchase, obra: work.name } : purchase) : store.purchases }); setModal(null); setEditingWork(null); };
   const saveSupplier = (supplier: Supplier) => { updateStore({ ...store, suppliers: store.suppliers.some(item => item.id === supplier.id) ? store.suppliers.map(item => item.id === supplier.id ? supplier : item) : [supplier, ...store.suppliers], purchases: editingSupplier && editingSupplier.name !== supplier.name ? store.purchases.map(purchase => purchase.fornecedor === editingSupplier.name ? { ...purchase, fornecedor: supplier.name } : purchase) : store.purchases }); setModal(null); setEditingSupplier(null); };
+  const deleteMaterial = (material: Material) => { if (!window.confirm(`Excluir o material ${material.item} da obra ${material.obra}?`)) return; updateStore({ ...store, materials: store.materials.filter(item => item.id !== material.id) }); };
+  const saveMaterial = (material: Material) => { updateStore({ ...store, materials: store.materials.some(item => item.id === material.id) ? store.materials.map(item => item.id === material.id ? material : item) : [material, ...store.materials] }); setModal(null); setEditingMaterial(null); };
   const filteredPurchases = useMemo(() => store.purchases.filter(purchase => {
     const query = search.toLowerCase();
     const matchesSearch = !query || [purchase.code, purchase.item, purchase.obra, purchase.fornecedor].some(value => value.toLowerCase().includes(query));
@@ -180,7 +200,7 @@ export default function Home() {
   };
 
   const navItems: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: "dashboard", label: "Visão geral", icon: LayoutDashboard }, { id: "compras", label: "Compras", icon: ClipboardList }, { id: "obras", label: "Obras", icon: Building2 }, { id: "fornecedores", label: "Fornecedores", icon: Store }, { id: "relatorios", label: "Relatórios", icon: BarChart3 },
+    { id: "dashboard", label: "Visão geral", icon: LayoutDashboard }, { id: "compras", label: "Compras", icon: ClipboardList }, { id: "materiais", label: "Materiais por obra", icon: PackageCheck }, { id: "obras", label: "Obras", icon: Building2 }, { id: "fornecedores", label: "Fornecedores", icon: Store }, { id: "relatorios", label: "Relatórios", icon: BarChart3 },
   ];
 
   return <div className="app-shell">
@@ -196,6 +216,7 @@ export default function Home() {
       <header className="topbar"><div className="topbar-context"><span>DOMUS /</span><strong>{navItems.find(item => item.id === view)?.label}</strong></div><div className="topbar-actions"><span className="sync-pill"><span className="sync-dot" /> {storageLabel}</span><div className="avatar">DM</div></div></header>
       {view === "dashboard" && <Dashboard metrics={metrics} purchases={store.purchases} works={store.works} onNew={openNewPurchase} onViewPurchases={() => setView("compras")} onViewReports={() => setView("relatorios")} onEdit={openEditPurchase} />}
       {view === "compras" && <PurchasesView store={store} filtered={filteredPurchases} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} workFilter={workFilter} setWorkFilter={setWorkFilter} supplierFilter={supplierFilter} setSupplierFilter={setSupplierFilter} priorityFilter={priorityFilter} setPriorityFilter={setPriorityFilter} startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} onNew={openNewPurchase} onEdit={openEditPurchase} onDelete={deletePurchase} onStatus={setEditingStatus} onExport={() => downloadCSV("domus-compras.csv", [["Código", "Obra", "Fornecedor", "Item", "Quantidade", "Unidade", "Prioridade", "Status", "Solicitada em", "Necessária em", "Entrega", "Valor"], ...filteredPurchases.map(p => [p.code, p.obra, p.fornecedor, p.item, p.quantity, p.unit, p.priority, p.status, p.requestDate, p.neededDate, p.deliveryDate, p.value.toFixed(2).replace(".", ",")])])} />}
+      {view === "materiais" && <MaterialsView materials={store.materials} works={store.works} onNew={openNewMaterial} onEdit={openEditMaterial} onDelete={deleteMaterial} />}
       {view === "obras" && <EntityView title="Obras" description="Frentes de trabalho que recebem os materiais e equipamentos." icon={<Building2 size={19} />} actionLabel="Nova obra" onAction={openNewWork}><div className="entity-grid">{store.works.map(work => <WorkCard key={work.id} work={work} purchases={store.purchases} onEdit={openEditWork} onDelete={deleteWork} />)}</div></EntityView>}
       {view === "fornecedores" && <EntityView title="Fornecedores" description="Histórico rápido de quem entrega para a DOMUS." icon={<Store size={19} />} actionLabel="Novo fornecedor" onAction={openNewSupplier}><div className="entity-grid">{store.suppliers.map(supplier => <SupplierCard key={supplier.id} supplier={supplier} purchases={store.purchases} onEdit={openEditSupplier} onDelete={deleteSupplier} />)}</div></EntityView>}
       {view === "relatorios" && <ReportsView store={store} onExport={() => downloadCSV("domus-relatorio-compras.csv", [["Código", "Obra", "Fornecedor", "Item", "Status", "Prioridade", "Valor"], ...store.purchases.map(p => [p.code, p.obra, p.fornecedor, p.item, p.status, p.priority, p.value.toFixed(2).replace(".", ",")])])} />}
@@ -204,6 +225,7 @@ export default function Home() {
     {modal === "purchase" && <PurchaseModal purchase={editingPurchase} store={store} onClose={() => setModal(null)} onSave={(purchase) => { updateStore({ ...store, purchases: editingPurchase ? store.purchases.map(item => item.id === purchase.id ? purchase : item) : [purchase, ...store.purchases] }); setModal(null); }} />}
     {modal === "work" && <WorkModal work={editingWork} onClose={() => { setModal(null); setEditingWork(null); }} onSave={saveWork} />}
     {modal === "supplier" && <SupplierModal supplier={editingSupplier} onClose={() => { setModal(null); setEditingSupplier(null); }} onSave={saveSupplier} />}
+    {modal === "material" && <MaterialModal material={editingMaterial} works={store.works} onClose={() => { setModal(null); setEditingMaterial(null); }} onSave={saveMaterial} />}
     {editingStatus && <StatusModal purchase={editingStatus} onClose={() => setEditingStatus(null)} onSave={(status) => changeStatus(editingStatus, status)} />}
   </div>;
 }
@@ -248,6 +270,17 @@ function EntityView({ title, description, icon, actionLabel, onAction, children 
 function WorkCard({ work, purchases, onEdit, onDelete }: { work: Work; purchases: Purchase[]; onEdit: (work: Work) => void; onDelete: (work: Work) => void }) { const count = purchases.filter(p => p.obra === work.name && p.status !== "Cancelada").length; const total = purchases.filter(p => p.obra === work.name).reduce((sum, p) => sum + p.value, 0); return <div className="card entity-card"><div className="entity-top"><div><div className="entity-title">{work.name}</div><span className="status-badge status-aprovada" style={{ marginTop: 8 }}>{work.status}</span></div><Building2 size={19} color="#6381ce" /></div><div className="entity-detail">{work.address}<br />Responsável: {work.responsible}</div><div className="entity-footer"><span>{count} compras registradas</span><strong style={{ color: "#34415b" }}>{money(total)}</strong></div><div className="entity-actions"><button className="entity-action" onClick={() => onEdit(work)}><Pencil size={13} /> Editar</button><button className="entity-action danger" onClick={() => onDelete(work)}><Trash2 size={13} /> Excluir</button></div></div>; }
 function SupplierCard({ supplier, purchases, onEdit, onDelete }: { supplier: Supplier; purchases: Purchase[]; onEdit: (supplier: Supplier) => void; onDelete: (supplier: Supplier) => void }) { const count = purchases.filter(p => p.fornecedor === supplier.name).length; return <div className="card entity-card"><div className="entity-top"><div><div className="entity-title">{supplier.name}</div><div className="entity-detail" style={{ marginTop: 5 }}>{supplier.category}</div></div><Store size={19} color="#6381ce" /></div><div className="entity-detail">{supplier.city}<br />{supplier.contact}</div><div className="entity-footer"><span>{count} pedidos · {supplier.deliveries} entregas</span><span className="rating">★ {supplier.rating.toFixed(1)}</span></div><div className="entity-actions"><button className="entity-action" onClick={() => onEdit(supplier)}><Pencil size={13} /> Editar</button><button className="entity-action danger" onClick={() => onDelete(supplier)}><Trash2 size={13} /> Excluir</button></div></div>; }
 
+function MaterialsView({ materials, works, onNew, onEdit, onDelete }: { materials: Material[]; works: Work[]; onNew: () => void; onEdit: (material: Material) => void; onDelete: (material: Material) => void }) {
+  const [query, setQuery] = useState("");
+  const [workFilter, setWorkFilter] = useState("Todas");
+  const [statusFilter, setStatusFilter] = useState("Todos");
+  const workNames = Array.from(new Set([...works.map(work => work.name), ...materials.map(material => material.obra)]));
+  const filtered = materials.filter(material => { const text = query.toLowerCase(); return (!text || `${material.item} ${material.obra}`.toLowerCase().includes(text)) && (workFilter === "Todas" || material.obra === workFilter) && (statusFilter === "Todos" || material.status === statusFilter); });
+  const missing = materials.filter(material => material.status === "Faltando").length;
+  const received = materials.filter(material => material.status === "Recebido").length;
+  return <div className="page"><div className="view-toolbar"><div className="view-title"><p className="eyebrow">Planejamento das obras</p><h2>Materiais por obra</h2><p>Veja o que cada obra precisa e encontre rapidamente os materiais faltantes.</p></div><button className="primary-btn" onClick={onNew}><Plus size={15} /> Adicionar material</button></div><div className="material-summary"><div><strong>{materials.length}</strong><span>materiais planejados</span></div><div className="missing"><strong>{missing}</strong><span>faltando</span></div><div className="received"><strong>{received}</strong><span>recebidos</span></div></div><section className="card"><div className="filters material-filters"><div className="search-box"><Search size={15} /><input className="input" placeholder="Buscar material ou obra..." value={query} onChange={event => setQuery(event.target.value)} /></div><select className="select" value={workFilter} onChange={event => setWorkFilter(event.target.value)}><option>Todas</option>{workNames.map(name => <option key={name}>{name}</option>)}</select><select className="select" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option>Todos</option>{MATERIAL_STATUSES.map(status => <option key={status}>{status}</option>)}</select></div><div className="table-wrap"><table className="table materials-table"><thead><tr><th>Material</th><th>Obra</th><th>Quantidade</th><th>Necessário até</th><th>Situação</th><th>Ações</th></tr></thead><tbody>{filtered.length ? filtered.map(material => <tr key={material.id}><td><strong>{material.item}</strong><span className="material-note">{material.note || "Sem observações"}</span></td><td>{material.obra}</td><td>{material.quantity} {material.unit}</td><td>{dateBR(material.neededDate)}</td><td><span className={`material-status ${materialStatusClass(material.status)}`}>{material.status}</span></td><td><div className="row-actions"><button className="icon-btn" onClick={() => onEdit(material)} aria-label={`Editar ${material.item}`}><Pencil size={14} /></button><button className="icon-btn danger" onClick={() => onDelete(material)} aria-label={`Excluir ${material.item}`}><Trash2 size={14} /></button></div></td></tr>) : <tr><td colSpan={6}><div className="empty-state"><Search size={23} /><div>Nenhum material encontrado com esses filtros.</div></div></td></tr>}</tbody></table></div></section></div>;
+}
+
 function ReportsView({ store, onExport }: { store: Store; onExport: () => void }) {
   const total = store.purchases.filter(p => p.status !== "Cancelada").reduce((sum, p) => sum + p.value, 0);
   const received = store.purchases.filter(p => p.status === "Recebida").length;
@@ -264,5 +297,5 @@ function PurchaseModal({ purchase, store, onClose, onSave }: { purchase: Purchas
 
 function WorkModal({ work, onClose, onSave }: { work: Work | null; onClose: () => void; onSave: (work: Work) => void }) { const [form, setForm] = useState({ id: work?.id ?? Date.now(), name: work?.name ?? "", address: work?.address ?? "", responsible: work?.responsible ?? "", status: work?.status ?? "Planejamento" as Work["status"] }); return <ModalShell title={work ? "Editar obra" : "Nova obra"} subtitle="Cadastre a frente que receberá os materiais." onClose={onClose} footer={<><button className="soft-btn" onClick={onClose}>Cancelar</button><button className="primary-btn" onClick={() => form.name.trim() && onSave({ ...form, name: form.name.trim() })}>{work ? "Salvar alterações" : "Adicionar obra"}</button></>}><div className="modal-body"><div className="form-grid"><div className="form-field full"><label className="form-label">Nome da obra *</label><input className="input" autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Chalés Pedra Branca" /></div><div className="form-field"><label className="form-label">Endereço</label><input className="input" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Cidade · UF" /></div><div className="form-field"><label className="form-label">Responsável</label><input className="input" value={form.responsible} onChange={e => setForm({ ...form, responsible: e.target.value })} /></div><div className="form-field"><label className="form-label">Status</label><select className="select" value={form.status} onChange={e => setForm({ ...form, status: e.target.value as Work["status"] })}><option>Planejamento</option><option>Em andamento</option><option>Concluída</option></select></div></div></div></ModalShell>; }
 function SupplierModal({ supplier, onClose, onSave }: { supplier: Supplier | null; onClose: () => void; onSave: (supplier: Supplier) => void }) { const [form, setForm] = useState({ id: supplier?.id ?? Date.now(), name: supplier?.name ?? "", contact: supplier?.contact ?? "", city: supplier?.city ?? "", category: supplier?.category ?? "", rating: supplier?.rating ?? 5, deliveries: supplier?.deliveries ?? 0 }); return <ModalShell title={supplier ? "Editar fornecedor" : "Novo fornecedor"} subtitle="Mantenha uma referência rápida para as próximas cotações." onClose={onClose} footer={<><button className="soft-btn" onClick={onClose}>Cancelar</button><button className="primary-btn" onClick={() => form.name.trim() && onSave({ ...form, name: form.name.trim() })}>{supplier ? "Salvar alterações" : "Adicionar fornecedor"}</button></>}><div className="modal-body"><div className="form-grid"><div className="form-field full"><label className="form-label">Nome do fornecedor *</label><input className="input" autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Constrular Materiais" /></div><div className="form-field"><label className="form-label">Contato</label><input className="input" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} placeholder="Telefone ou e-mail" /></div><div className="form-field"><label className="form-label">Cidade</label><input className="input" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} /></div><div className="form-field"><label className="form-label">Categoria</label><input className="input" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="Materiais, equipamentos..." /></div><div className="form-field"><label className="form-label">Avaliação inicial</label><select className="select" value={form.rating} onChange={e => setForm({ ...form, rating: Number(e.target.value) })}>{[5, 4.5, 4, 3.5, 3].map(rating => <option key={rating} value={rating}>{rating.toFixed(1)} / 5</option>)}</select></div></div></div></ModalShell>; }
-
+function MaterialModal({ material, works, onClose, onSave }: { material: Material | null; works: Work[]; onClose: () => void; onSave: (material: Material) => void }) { const [form, setForm] = useState<Material>(material ?? { id: Date.now(), obra: works[0]?.name ?? "", item: "", quantity: 1, unit: "unidades", status: "Faltando", neededDate: dateInput(new Date(Date.now() + 7 * 86400000)), note: "" }); const set = (key: keyof Material, value: string | number) => setForm(current => ({ ...current, [key]: value })); return <ModalShell title={material ? "Editar material" : "Adicionar material"} subtitle="Registre o que a obra precisa para acompanhar a situação." onClose={onClose} footer={<><button className="soft-btn" onClick={onClose}>Cancelar</button><button className="primary-btn" onClick={() => form.item.trim() && form.obra && onSave({ ...form, item: form.item.trim(), quantity: Number(form.quantity) })}>{material ? "Salvar alterações" : "Adicionar material"}</button></>}><div className="modal-body"><div className="form-grid"><div className="form-field full"><label className="form-label">Material *</label><input className="input" autoFocus value={form.item} onChange={e => set("item", e.target.value)} placeholder="Ex.: Vergalhão CA-50 10mm" /></div><div className="form-field"><label className="form-label">Obra *</label><select className="select" value={form.obra} onChange={e => set("obra", e.target.value)}>{works.map(work => <option key={work.id}>{work.name}</option>)}</select></div><div className="form-field"><label className="form-label">Quantidade</label><input className="input" type="number" min="0" value={form.quantity} onChange={e => set("quantity", e.target.value)} /></div><div className="form-field"><label className="form-label">Unidade</label><input className="input" value={form.unit} onChange={e => set("unit", e.target.value)} placeholder="barras, sacos, m³..." /></div><div className="form-field"><label className="form-label">Situação</label><select className="select" value={form.status} onChange={e => set("status", e.target.value as MaterialStatus)}>{MATERIAL_STATUSES.map(status => <option key={status}>{status}</option>)}</select></div><div className="form-field"><label className="form-label">Necessário até</label><input className="input" type="date" value={form.neededDate} onChange={e => set("neededDate", e.target.value)} /></div><div className="form-field full"><label className="form-label">Observações</label><textarea className="textarea" value={form.note} onChange={e => set("note", e.target.value)} placeholder="Ex.: material para fundação, bloco 04..." /></div></div></div></ModalShell>; }
 function StatusModal({ purchase, onClose, onSave }: { purchase: Purchase; onClose: () => void; onSave: (status: Status) => void }) { const [status, setStatus] = useState(purchase.status); return <ModalShell title="Atualizar etapa" subtitle={`${purchase.code} · ${purchase.item}`} onClose={onClose} footer={<><button className="soft-btn" onClick={onClose}>Cancelar</button><button className="primary-btn" onClick={() => onSave(status)}>Atualizar status</button></>}><div className="modal-body"><div className="form-field"><label className="form-label">Nova etapa</label><select className="select" autoFocus value={status} onChange={e => setStatus(e.target.value as Status)}>{STATUSES.map(item => <option key={item}>{item}</option>)}</select></div><div style={{ marginTop: 16, padding: 13, background: "#f5f7fb", borderRadius: 9, color: "#69758b", fontSize: 11, lineHeight: 1.55 }}>Ao marcar como <strong style={{ color: "#32724e" }}>Recebida</strong>, a data de recebimento será registrada automaticamente.</div></div></ModalShell>; }

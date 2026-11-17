@@ -231,6 +231,20 @@ h1 { margin: 0; color: #18243b; font-size: clamp(28px, 3vw, 38px); line-height: 
 .entity-action.danger, .icon-btn.danger { color: #bc6864; }
 .entity-action.danger:hover, .icon-btn.danger:hover { color: #a5423d; }
 .row-actions { display: flex; align-items: center; gap: 3px; }
+.material-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 17px; }
+.material-summary > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 15px 17px; background: #fff; border: 1px solid var(--border); border-radius: 11px; }
+.material-summary strong { color: #273653; font-size: 21px; }
+.material-summary span { color: #8a94a7; font-size: 10px; }
+.material-summary .missing strong { color: #c65550; }
+.material-summary .received strong { color: #398158; }
+.material-note { display: block; color: #929bab; font-size: 10px; margin-top: 4px; }
+.material-status { display: inline-flex; border-radius: 99px; padding: 5px 8px; font-size: 10px; font-weight: 800; white-space: nowrap; }
+.material-faltando { color: #ad4d4d; background: #fdeaea; }
+.material-solicitado { color: #8b5f12; background: #ffebbd; }
+.material-comprado { color: #2d6a8a; background: #e3f5fa; }
+.material-transporte { color: #4f59a0; background: #e9e9ff; }
+.material-recebido { color: #32724e; background: #e6f6e8; }
+.materials-table { min-width: 900px; }
 
 .report-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px; }
 .report-stat { display: flex; align-items: center; justify-content: space-between; padding: 15px 0; border-bottom: 1px solid #eff1f5; }
@@ -294,6 +308,10 @@ h1 { margin: 0; color: #18243b; font-size: clamp(28px, 3vw, 38px); line-height: 
   .form-grid { grid-template-columns: 1fr; }
   .form-field.full { grid-column: auto; }
   .quick-action-grid { padding-left: 13px; padding-right: 13px; }
+  .material-summary { gap: 7px; }
+  .material-summary > div { display: block; padding: 11px 10px; }
+  .material-summary strong, .material-summary span { display: block; }
+  .material-summary span { margin-top: 3px; }
   .spending-total { font-size: 13px; }
   .chart-panel, .status-chart-panel { padding-left: 13px; padding-right: 13px; }
   .donut-layout { gap: 0; }
