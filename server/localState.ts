@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import type { Request, Response } from "express";
+import { productionSeed } from "./productionSeed";
 
 const dataDir = process.env.DOMUS_DATA_DIR || path.resolve(process.cwd(), "data");
 fs.mkdirSync(dataDir, { recursive: true });
@@ -14,8 +15,16 @@ db.exec(`
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )
+  );
 `);
+
+// O SQLite local é ótimo para a operação offline, mas não é versionado no checkpoint.
+// Em uma publicação nova, carrega o estado demonstrativo atual para que o dashboard
+// publicado comece com os mesmos dados vistos no Preview.
+const hasState = db.prepare("SELECT 1 FROM app_state WHERE id = 1").get();
+if (!hasState) {
+  db.prepare("INSERT INTO app_state (id, data, updated_at) VALUES (1, ?, ?)").run(JSON.stringify(productionSeed), new Date().toISOString());
+}
 
 export function getLocalState(_req: Request, res: Response) {
   const row = db.prepare("SELECT data, updated_at as updatedAt FROM app_state WHERE id = 1").get() as { data: string; updatedAt: string } | undefined;
