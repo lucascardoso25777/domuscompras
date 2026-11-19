@@ -141,11 +141,11 @@ export default function Home() {
   useEffect(() => {
     let mounted = true;
     fetch("/api/local/state")
-      .then(response => { if (!response.ok) throw new Error("Servidor local indisponível"); return response.json() as Promise<{ data: Store | null }>; })
+      .then(response => { if (!response.ok) throw new Error("Servidor de dados indisponível"); return response.json() as Promise<{ data: Store | null; storage?: string }>; })
       .then(payload => {
         if (!mounted) return;
         if (payload.data) setStore({ ...initialData, ...payload.data, materials: payload.data.materials ?? initialData.materials });
-        setStorageLabel("Servidor local · SQLite");
+        setStorageLabel(payload.storage === "supabase" ? "Supabase · PostgreSQL" : "Servidor local · SQLite");
         setHydrated(true);
       })
       .catch(() => {
@@ -160,7 +160,7 @@ export default function Home() {
     if (!hydrated) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     fetch("/api/local/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: store }) })
-      .then(response => { if (!response.ok) throw new Error("Falha ao salvar"); setStorageLabel("Servidor local · SQLite"); })
+      .then(response => response.json().then(payload => { if (!response.ok) throw new Error("Falha ao salvar"); setStorageLabel(payload.storage === "supabase" ? "Supabase · PostgreSQL" : "Servidor local · SQLite"); }))
       .catch(() => setStorageLabel("Modo local do navegador"));
   }, [store, hydrated]);
 

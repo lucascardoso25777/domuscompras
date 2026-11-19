@@ -14,5 +14,6 @@
 - [x] **Relatório consolidado:** exibe referência do período, totais por obra, status e fornecedor, além de indicadores gerais.
 - [x] **Exportação CSV:** exporta os registros de compras e o relatório para arquivo CSV compatível com Excel.
 - [x] **Operação local compartilhada:** servidor central escuta na rede interna, salva os dados em `data/domus.sqlite`, atende vários navegadores pelo IP local, não exige nuvem/login/NF/banco corporativo e mantém fallback temporário no navegador.
+- [x] **Integração Supabase preparada:** mapeia obras, fornecedores, compras e materiais para tabelas PostgreSQL normalizadas, com CRUD via API Supabase, chaves estrangeiras, timestamps, RLS, seed atual e fallback automático para SQLite até o SQL ser executado.
 - [x] **Backup local:** o comando `pnpm backup:local` cria cópias versionadas do SQLite na subpasta `data/backups`.
 - [x] **Responsividade e validação:** oferece layout utilizável em desktop e telas menores; `pnpm check`, `pnpm test` e `pnpm build` passaram.
