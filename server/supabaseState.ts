@@ -1,7 +1,9 @@
 import type { Store } from "./types";
 
-const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
-const key = process.env.SUPABASE_KEY;
+import { SUPABASE_KEY, SUPABASE_URL } from "./supabaseConfig";
+
+const url = SUPABASE_URL.replace(/\/$/, "");
+const key = SUPABASE_KEY;
 
 export const supabaseConfigured = Boolean(url && key);
 
