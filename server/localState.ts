@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Request, Response } from "express";
 import { productionSeed } from "./productionSeed";
-import { getSupabaseState, saveSupabaseState, supabaseConfigured } from "./supabaseState";
 
 const dataDir = process.env.DOMUS_DATA_DIR || path.resolve(process.cwd(), "data");
 fs.mkdirSync(dataDir, { recursive: true });
@@ -28,14 +27,6 @@ if (!hasState) {
 }
 
 export async function getLocalState(_req: Request, res: Response) {
-  if (supabaseConfigured) {
-    try {
-      const state = await getSupabaseState();
-      if (state) return res.json({ data: state, updatedAt: new Date().toISOString(), storage: "supabase" });
-    } catch (error) {
-      console.warn("[Supabase] leitura indisponível; usando SQLite local:", error instanceof Error ? error.message : error);
-    }
-  }
   const row = db.prepare("SELECT data, updated_at as updatedAt FROM app_state WHERE id = 1").get() as { data: string; updatedAt: string } | undefined;
   if (!row) return res.json({ data: null, updatedAt: null, storage: "sqlite" });
   try {
@@ -49,14 +40,6 @@ export async function saveLocalState(req: Request, res: Response) {
   if (!req.body?.data || typeof req.body.data !== "object") {
     return res.status(400).json({ error: "Dados inválidos." });
   }
-  if (supabaseConfigured) {
-    try {
-      await saveSupabaseState(req.body.data);
-      return res.json({ ok: true, updatedAt: new Date().toISOString(), storage: "supabase" });
-    } catch (error) {
-      console.warn("[Supabase] gravação indisponível; usando SQLite local:", error instanceof Error ? error.message : error);
-    }
-  }
   const serialized = JSON.stringify(req.body.data);
   if (serialized.length > 10_000_000) return res.status(413).json({ error: "Dados excedem o limite permitido." });
   const updatedAt = new Date().toISOString();
@@ -65,14 +48,6 @@ export async function saveLocalState(req: Request, res: Response) {
 }
 
 export async function localHealth(_req: Request, res: Response) {
-  if (supabaseConfigured) {
-    try {
-      const state = await getSupabaseState();
-      if (state) return res.json({ status: "ok", storage: "supabase", hasData: true, counts: { works: state.works.length, suppliers: state.suppliers.length, purchases: state.purchases.length, materials: state.materials.length } });
-    } catch (error) {
-      return res.status(503).json({ status: "degraded", storage: "supabase", error: error instanceof Error ? error.message : "Supabase indisponível" });
-    }
-  }
   const row = db.prepare("SELECT updated_at as updatedAt FROM app_state WHERE id = 1").get() as { updatedAt: string } | undefined;
   return res.json({ status: "ok", storage: "sqlite", databasePath: dbPath, hasData: Boolean(row), updatedAt: row?.updatedAt ?? null });
 }
